@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>實驗室安全大逃脫 - 視覺增強版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            background-color: #1a202c;
+            color: #e2e8f0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            margin: 0;
+            height: 100vh;
+        }
+
+        .game-container {
+            position: relative;
+            width: 100%;
+            max-width: 1100px;
+            height: 700px;
+            margin: 10px auto;
+            background: #2d3748;
+            border: 4px solid #4a5568;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+        }
+
+        .scene {
+            position: absolute;
+            inset: 0;
+            display: none;
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+        }
+
+        .scene.active {
+            display: block;
+        }
+
+        /* 遊戲元素樣式 */
+        .asset-wrapper {
+            position: absolute;
+            cursor: pointer;
+            transition: all 0.3s;
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .asset-image {
+            width: 100%;
+            height: 100%;
+            opacity: 1;
+            object-fit: contain;
+            border-radius: 8px;
+        }
+
+        /* 放大後的預留框/點擊區域 */
+        .asset-placeholder {
+            background: rgba(255,255,255,0.05);
+            border: 2px dashed rgba(255,255,255,0.2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+            color: #a0aec0;
+            text-align: center;
+            padding: 8px;
+            transition: all 0.3s;
+            overflow: hidden;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+        }
+
+        .asset-wrapper:hover .asset-placeholder {
+            border-color: rgba(255,255,255,0.6);
+            background: rgba(255,255,255,0.15);
+        }
+
+        .asset-wrapper:hover {
+            filter: brightness(1.2) drop-shadow(0 0 15px rgba(255,255,255,0.5));
+            transform: scale(1.1);
+        }
+
+        /* 介面樣式 */
+        .dialog-box {
+            position: absolute;
+            top: 80px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 85%;
+            background: rgba(0, 0, 0, 0.92);
+            color: white;
+            padding: 24px;
+            border-radius: 16px;
+            border: 2px solid #4a5568;
+            z-index: 2000;
+            display: none;
+            text-align: center;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.9);
+            animation: fadeInDown 0.4s ease-out;
+        }
+
+        @keyframes fadeInDown {
+            from { opacity: 0; transform: translate(-50%, -20px); }
+            to { opacity: 1; transform: translate(-50%, 0); }
+        }
+
+        .status-bar {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            right: 20px;
+            display: flex;
+            justify-content: space-between;
+            z-index: 50;
+        }
+
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(0,0,0,0.95);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 3000;
+        }
+
+        .exit-door {
+            width: 120px;
+            height: 200px;
+            background: #1a202c;
+            border: 3px solid #4a5568;
+            right: 20px;
+            top: 240px;
+            transition: all 0.5s;
+        }
+
+        .hidden-key {
+            opacity: 0;
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        .hidden-key.reveal {
+            opacity: 1;
+            pointer-events: auto;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(1); filter: brightness(1); }
+            50% { transform: scale(1.4); filter: brightness(2); }
+            100% { transform: scale(1); filter: brightness(1); }
+        }
+
+        .fixed-mark {
+            opacity: 0.2;
+            filter: grayscale(1) blur(2px);
+            pointer-events: none;
+        }
+
+        .inventory {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 15px;
+            z-index: 100;
+        }
+
+        .inventory-item {
+            width: 72px;
+            height: 72px;
+            background: rgba(0,0,0,0.7);
+            border: 2px solid rgba(255,255,255,0.1);
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+    </style>
+</head>
+<body onclick="closeDialog()">
+
+    <!-- 開始畫面 -->
+    <div id="start-screen" class="overlay">
+        <div class="mb-6 w-96 h-96 asset-placeholder border-4 border-blue-500 rounded-xl overflow-hidden">
+            <img src="https://i.ibb.co/zCJ3s5t/Gemini-Generated-Image-aqj2ataqj2ataqj2.png" class="asset-image" alt="遊戲預覽">
+        </div>
+        <h1 class="text-5xl font-bold mb-4 text-blue-400">實驗室安全：最後警告</h1>
+        <p class="mb-8 text-center px-10 max-w-2xl text-gray-300 text-lg">
+            你被困在一個充滿安全隱患的實驗室中。<br>
+            找出並修正 4 個嚴重的安全違規事項以獲得逃生密碼。<br>
+            觀察每一個細節，因為真正的危險往往隱藏在平凡之中。
+        </p>
+        <button onclick="event.stopPropagation(); startGame()" class="bg-blue-600 hover:bg-blue-500 text-white px-12 py-4 rounded-full font-bold text-2xl shadow-lg transition-transform active:scale-95">進入實驗室</button>
+    </div>
+
+    <!-- 成功畫面 -->
+    <div id="win-screen" class="overlay hidden">
+        <div class="mb-6 w-96 h-96 asset-placeholder border-4 border-green-500 rounded-xl overflow-hidden">
+            <div class="text-green-500 text-3xl font-bold">SUCCESS</div>
+        </div>
+        <h1 class="text-6xl font-bold mb-4 text-green-400">安全意識滿分！</h1>
+        <p class="mb-8 text-center px-10 text-xl text-gray-300">你成功排除了所有隱患並找到了隱藏鑰匙。<br>記住：安全是所有實驗的第一步。</p>
+        <button onclick="location.reload()" class="bg-green-600 hover:bg-green-500 text-white px-12 py-5 rounded-full font-bold text-2xl shadow-2xl">重新挑戰</button>
+    </div>
+
+    <div class="game-container" id="game-container">
+        
+        <div class="status-bar">
+            <div class="bg-black/80 backdrop-blur px-8 py-3 rounded-full text-xl border border-white/10" id="task-info">任務：修正 4 處實驗室違規</div>
+            <div class="bg-black/80 backdrop-blur px-8 py-3 rounded-full text-xl border border-white/10" id="found-count">線索進度: 0/4</div>
+        </div>
+
+        <!-- 場景 1: 實驗台核心區 -->
+        <div id="scene-lab" class="scene active">
+            <img src="https://p5.itc.cn/images01/20200923/6f5e149bf6294327956d7d4b266240da.jpeg" class="asset-image absolute inset-0 w-full h-full object-cover">
+            
+            <!-- 安全隱患 1: 漢堡 (放大) -->
+            <div id="hazard-food" class="asset-wrapper" style="bottom: 160px; left: 180px; width: 180px;" onclick="event.stopPropagation(); fixHazard('food')">
+                <div class="asset-placeholder w-full h-40 rounded-lg shadow-2xl">
+                    <img src="https://i.ibb.co/V0X7zdPw/Gemini-Generated-Image-vlif3ivlif3ivlif.png" class="asset-image">
+                </div>
+                <span class="text-xs text-gray-400 mt-2 bg-black/40 px-2 rounded">桌面雜物</span>
+            </div>
+
+            <!-- 安全隱患 2: 地面腐蝕性液體 (放大) -->
+            <div id="hazard-spill" class="asset-wrapper" style="bottom: 40px; left: 420px; width: 280px;" onclick="event.stopPropagation(); fixHazard('spill')">
+                <div class="asset-placeholder w-full h-32 rounded-full shadow-2xl" style="background: rgba(0,255,0,0.05);">
+                    <img src="https://i.ibb.co/hJzv8QGV/Gemini-Generated-Image-jecqvwjecqvwjecq.png" class="asset-image">
+                </div>
+            </div>
+
+            <!-- 干擾項：顯微鏡 (放大) -->
+            <div class="asset-wrapper" style="bottom: 160px; left: 620px; width: 180px;" onclick="event.stopPropagation(); showDialog('這台顯微鏡目前處於斷電狀態，鏡頭與載物台清潔狀況良好。')">
+                <div class="asset-placeholder w-full h-56 rounded-lg shadow-2xl">
+                    <img src="https://i.ibb.co/Gfc04Vjd/Gemini-Generated-Image-naegg2naegg2naeg.png" class="asset-image" alt="顯微鏡">
+                </div>
+            </div>
+
+            <!-- 隱藏的鑰匙 (放大) -->
+            <div id="hidden-key" class="asset-wrapper hidden-key" style="top: 80px; left: 740px; width: 100px;" onclick="event.stopPropagation(); collectItem('key')">
+                <div class="asset-placeholder w-full h-20 border-yellow-500 border-4 rounded-full bg-yellow-500/20 shadow-2xl">
+                    <div class="text-sm font-bold text-yellow-400">🗝️ 鑰匙</div>
+                </div>
+            </div>
+
+            <!-- 通風櫥 (視覺放大) -->
+            <div class="absolute" style="top: 130px; left: 710px; width: 160px;">
+                <div class="asset-placeholder w-full h-40 bg-gray-900/60 rounded-lg border-gray-500/40 border-2 shadow-inner">
+                    <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/0/02/Fume_hood.jpg/1100px-Fume_hood.jpg" class="asset-image">
+                </div>
+                <p class="text-xs text-center text-gray-400 mt-2 font-bold uppercase tracking-widest">Fume cupboard</p>
+            </div>
+
+            <!-- 出口門 (放大) -->
+            <div id="exit-door" class="exit-door asset-wrapper flex items-center justify-center" onclick="event.stopPropagation(); tryExit()">
+                <div class="text-center">
+                    <p class="text-xs text-gray-500">ELECTRONIC</p>
+                    <p class="text-2xl font-bold text-red-900">LOCKED</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- 場景 2: 儲藏與配電區 -->
+        <div id="scene-equipment" class="scene">
+            <img src="https://i.ibb.co/zVB9MhJc/Gemini-Generated-Image-37rvzi37rvzi37rv.png" class="asset-image absolute inset-0 w-full h-full object-cover">
+            
+            <div class="absolute inset-0 bg-black/30 pointer-events-none"></div>
+
+            <!-- 安全隱患 3: 堵塞消防通道的箱子 (放大) -->
+            <div id="hazard-eyewash" class="asset-wrapper" style="bottom: 80px; left: 300px; width: 280px;" onclick="event.stopPropagation(); fixHazard('eyewash')">
+                <div class="asset-placeholder w-full h-56 rounded-lg shadow-2xl bg-black/40">
+                    <img src="https://i.ibb.co/8DNtb962/Gemini-Generated-Image-bui005bui005bui0.png" class="asset-image">
+                </div>
+                <span class="text-sm text-gray-400 mt-2 font-bold bg-black/60 px-2 rounded">堵塞通道的雜物</span>
+            </div>
+
+            <!-- 安全隱患 4: 漏電的插座 (放大) -->
+            <div id="hazard-wire" class="asset-wrapper" style="top: 160px; left: 120px; width: 160px;" onclick="event.stopPropagation(); fixHazard('wire')">
+                <div class="asset-placeholder w-full h-40 border-red-500/70 border-2 rounded-lg bg-red-900/30 shadow-2xl">
+                    <img src="https://i.ibb.co/5gD0M4D6/Gemini-Generated-Image-7blcj17blcj17blc.png" class="asset-image">
+                </div>
+                <span class="text-sm text-red-400 mt-2 font-bold animate-pulse">危險：漏電</span>
+            </div>
+
+            <!-- 干擾項：滅火器 (放大) -->
+            <div class="asset-wrapper" style="bottom: 80px; left: 80px; width: 130px;" onclick="event.stopPropagation(); showDialog('這具滅火器指針位於綠色區域，並未過期。')">
+                <div class="asset-placeholder w-full h-48 rounded-t-3xl bg-red-900/20 border-red-500/30 border shadow-xl">
+                    <img src="https://static.iyp.tw/39765/products/photooriginal-2849277-wJzyI.jpg" class="asset-image">
+                </div>
+            </div>
+
+            <!-- 線索佈告欄 (放大) -->
+            <div class="absolute top-24 right-12 w-80 bg-black/70 p-8 rounded-md border border-amber-900/50 backdrop-blur-md shadow-2xl">
+                <h3 class="text-lg font-bold text-amber-500 mb-4 border-b border-amber-900/40 pb-2 uppercase tracking-widest">Security Report</h3>
+                <div id="clue-display" class="text-base text-gray-300 italic leading-relaxed">
+                    安檢程序未完成，線索鎖定中...
+                </div>
+            </div>
+        </div>
+
+        <!-- 切換按鈕 (放大) -->
+        <div id="btn-left" class="asset-wrapper" style="left: 40px; top: 50%; transform: translateY(-50%);" onclick="event.stopPropagation(); switchScene('equipment')">
+            <div class="p-6 bg-black/60 rounded-full border border-white/20 hover:bg-black/80 hover:scale-110 transition-all shadow-2xl">
+                <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M15 18l-6-6 6-6"/></svg>
+            </div>
+        </div>
+        <div id="btn-right" class="asset-wrapper hidden" style="right: 40px; top: 50%; transform: translateY(-50%);" onclick="event.stopPropagation(); switchScene('lab')">
+            <div class="p-6 bg-black/60 rounded-full border border-white/20 hover:bg-black/80 hover:scale-110 transition-all shadow-2xl">
+                <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M9 18l6-6-6-6"/></svg>
+            </div>
+        </div>
+
+        <!-- 對話框 (放大文字) -->
+        <div id="dialog" class="dialog-box">
+            <div class="flex items-center gap-8">
+                <div class="w-20 h-20 flex-shrink-0 bg-blue-500/20 rounded-xl flex items-center justify-center text-5xl shadow-inner">💡</div>
+                <div class="text-left">
+                    <p id="dialog-text" class="text-2xl font-medium leading-normal"></p>
+                    <p class="text-sm text-gray-500 mt-4 tracking-widest uppercase font-bold">點擊任何地方繼續</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 物品欄 (放大) -->
+    <div class="inventory">
+        <div id="slot-key" class="inventory-item shadow-2xl">
+            <span class="opacity-20 text-sm font-bold">空箱</span>
+        </div>
+    </div>
+
+    <script>
+        const state = {
+            hasKey: false,
+            hazardsFixed: { food: false, spill: false, eyewash: false, wire: false },
+            clues: [
+                "「鑰匙並不藏在任何高處的櫃子裡...」",
+                "「...它被膠帶貼在了一個濕潤的角落...」",
+                "「...在實驗室通風櫥的...」",
+                "「...內部底座下方！請仔細摸索通風櫥邊緣。」"
+            ],
+            currentScene: 'lab'
+        };
+
+        function startGame() {
+            document.getElementById('start-screen').classList.add('hidden');
+            showDialog("這間實驗室太混亂了！我必須先排除所有安檢隱患，才能根據系統線索找到出口鑰匙。");
+        }
+
+        function showDialog(text) {
+            const dialog = document.getElementById('dialog');
+            const dialogText = document.getElementById('dialog-text');
+            dialogText.innerText = text;
+            dialog.style.display = 'block';
+        }
+
+        function closeDialog() {
+            document.getElementById('dialog').style.display = 'none';
+        }
+
+        function collectItem(item) {
+            if (item === 'key') {
+                state.hasKey = true;
+                document.getElementById('hidden-key').style.display = 'none';
+                document.getElementById('slot-key').innerHTML = '<div class="text-5xl drop-shadow-2xl">🗝️</div>';
+                showDialog("發現鑰匙！原來它藏在通風櫥的陰影處。現在去打開電子鎖吧。");
+                const door = document.getElementById('exit-door');
+                door.style.borderColor = '#48bb78';
+                door.style.backgroundColor = '#064e3b';
+                door.innerHTML = '<div class="text-green-400 font-bold text-2xl tracking-widest">ACCESS GRANTED</div>';
+            }
+        }
+
+        function fixHazard(type) {
+            if (!state.hazardsFixed[type]) {
+                state.hazardsFixed[type] = true;
+                const el = document.getElementById(`hazard-${type}`);
+                el.classList.add('fixed-mark');
+                
+                const fixedCount = Object.values(state.hazardsFixed).filter(v => v).length;
+                document.getElementById('found-count').innerText = `線索進度: ${fixedCount}/4`;
+                
+                updateClueDisplay();
+                
+                const messages = {
+                    food: "違規：實驗區嚴禁飲食！這可能會導致化學污染或攝入危險物質。",
+                    spill: "違規：檢測到不明化學液體洩漏！已進行初步中和與清理。",
+                    eyewash: "違規：消防與逃生通道受阻！已將易燃紙箱移至安全區域。",
+                    wire: "違規：電源插座破損且有漏電風險！已強行斷電並標記維修。"
+                };
+                
+                showDialog(messages[type] + " (已解鎖一段安檢線索)");
+
+                if (fixedCount === 4) {
+                    setTimeout(() => {
+                        showDialog("安檢完成！綜合線索：鑰匙就在實驗室通風櫥的內部底座下方！");
+                        document.getElementById('hidden-key').classList.add('reveal');
+                    }, 1500);
+                }
+            }
+        }
+
+        function updateClueDisplay() {
+            const activeClues = [];
+            const keys = ['food', 'spill', 'eyewash', 'wire'];
+            keys.forEach((key, index) => {
+                if (state.hazardsFixed[key]) activeClues.push(state.clues[index]);
+            });
+            document.getElementById('clue-display').innerText = activeClues.length > 0 ? activeClues.join(' ') : "安檢程序未完成，線索鎖定中...";
+        }
+
+        function switchScene(sceneId) {
+            document.querySelectorAll('.scene').forEach(s => s.classList.remove('active'));
+            document.getElementById(`scene-${sceneId}`).classList.add('active');
+            state.currentScene = sceneId;
+            
+            document.getElementById('btn-left').classList.toggle('hidden', sceneId === 'equipment');
+            document.getElementById('btn-right').classList.toggle('hidden', sceneId === 'lab');
+        }
+
+        function tryExit() {
+            if (state.hasKey) {
+                document.getElementById('win-screen').classList.remove('hidden');
+            } else {
+                showDialog("門禁系統：檢測到區域內仍有安全違規，且未感應到實體鑰匙卡。");
+            }
+        }
+    </script>
+</body>
+</html>
